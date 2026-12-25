@@ -100,9 +100,9 @@ jobs:
           KS="$RUNNER_TEMP/ultron-release.jks"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KS"
           BT="$ANDROID_HOME/build-tools/37.0.0"
-          APK_DIR="android/src-tauri/gen/android/app/build/outputs/apk/release"
-          UNSIGNED=$(find "$APK_DIR" -name '*unsigned.apk' | head -1)
-          if [ -z "$UNSIGNED" ]; then UNSIGNED=$(find "$APK_DIR" -name '*.apk' | head -1); fi
+          APK_ROOT="android/src-tauri/gen/android/app/build/outputs/apk"
+          UNSIGNED=$(find "$APK_ROOT" -path '*release*' -name '*unsigned.apk' | head -1)
+          if [ -z "$UNSIGNED" ]; then UNSIGNED=$(find "$APK_ROOT" -path '*release*' -name '*.apk' | head -1); fi
           OUT="$(dirname "$UNSIGNED")/ultron-release-signed.apk"
           "$BT/zipalign" -f -p 4 "$UNSIGNED" "$RUNNER_TEMP/ultron-aligned.apk"
           "$BT/apksigner" sign \
@@ -120,7 +120,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ultron-android-debug-apk
-          path: android/src-tauri/gen/android/app/build/outputs/apk/debug/*.apk
+          path: android/src-tauri/gen/android/app/build/outputs/apk/**/debug/*.apk
           if-no-files-found: error
 
       - name: Upload signed release APK
@@ -128,5 +128,5 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ultron-android-release-apk
-          path: android/src-tauri/gen/android/app/build/outputs/apk/release/ultron-release-signed.apk
+          path: android/src-tauri/gen/android/app/build/outputs/apk/**/release/ultron-release-signed.apk
           if-no-files-found: error
