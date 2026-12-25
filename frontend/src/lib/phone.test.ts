@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cameraCommand, askedLook, isBlack, lookCommand, shownLook, withImage } from './phone';
+import { cameraCommand, askedLook, isBlack, lookCommand, lookSaid, shownLook, withImage } from './phone';
 
 describe('cameraCommand', () => {
   it.each([
@@ -21,6 +21,19 @@ describe('cameraCommand', () => {
     'leaves a real question alone: %s',
     (said) => expect(cameraCommand(said, 'back')).toBeNull(),
   );
+
+  it.each([
+    ['abre la cámara', 'on'],
+    ['abre la cámara frontal', 'front'],
+    ['usa las dos cámaras', 'both'],
+    ['cierra la visión', 'off'],
+    ['apaga la cámara', 'off'],
+  ])('Spanish: %s -> %s', (said, want) => expect(cameraCommand(said, 'back')).toBe(want));
+
+  it('flips in Spanish too', () => {
+    expect(cameraCommand('cambia de cámara', 'back')).toBe('front');
+    expect(cameraCommand('voltea la cámara', 'front')).toBe('back');
+  });
 });
 
 describe('lookCommand', () => {
@@ -60,6 +73,18 @@ describe('lookCommand', () => {
     'leaves other requests alone: %s',
     (said) => expect(lookCommand(said)).toBeNull(),
   );
+
+  it.each([
+    ['Cambia a tu forma humanoide.', 'humanoid'],
+    ['Ultron, ponte en modo humanoide por favor', 'humanoid'],
+    ['vuelve al orbe', 'orb'],
+    ['apaga el holograma', 'orb'],
+  ])('Spanish: %s -> %s', (said, want) => expect(lookCommand(said)).toBe(want));
+
+  it.each(['qué es el orbe', 'eres un humanoide', 'cómo funciona el holograma', 'abre la cámara', 'busca robots humanoides'])(
+    'leaves Spanish questions alone: %s',
+    (said) => expect(lookCommand(said)).toBeNull(),
+  );
 });
 
 it('reads the look the AI chose', () => {
@@ -69,6 +94,11 @@ it('reads the look the AI chose', () => {
   expect(askedLook('Switching to my humanoid form.')).toBe('humanoid');
   expect(askedLook('Take a look: orb weavers are spiders.')).toBeNull();
   expect(askedLook('I can go back to the orb if you like.')).toBeNull();
+  expect(askedLook('De vuelta al orbe.')).toBe('orb');
+  expect(askedLook('Volviendo a mi forma humanoide.')).toBe('humanoid');
+  expect(lookSaid('orb', 'es-ES')).toBe('De vuelta al orbe.');
+  expect(lookSaid('humanoid', 'es-MX')).toBe('Cambiando a mi forma humanoide.');
+  expect(lookSaid('orb', 'en-IN')).toBe('Back to the orb.');
 });
 
 describe('withImage', () => {

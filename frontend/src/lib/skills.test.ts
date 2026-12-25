@@ -108,3 +108,30 @@ it('says one sentence when the AI reads the note out, before any of it is spoken
   expect(askedLook(full)).toBeNull();
   expect(recitesHands('I can’t open apps from here, but Pilot can.')).toBe(false);
 });
+
+it('remembers, lists and forgets in Spanish', () => {
+  expect(memoryCommand('¿qué recuerdas de mí?')).toMatch(/Todavía no me has pedido/);
+  expect(memoryCommand('recuerda que mi hermana se llama Asha')).toBe('Lo recordaré: mi hermana se llama Asha.');
+  memoryCommand('recuerda que aparco en el nivel 3');
+  expect(memoryNote()).toContain('mi hermana se llama Asha; aparco en el nivel 3');
+  expect(memoryCommand('¿qué recuerdas de mí?')).toBe('Me pediste que recordara: mi hermana se llama Asha; aparco en el nivel 3.');
+  expect(memoryCommand('olvida dónde aparco')).toBe('Olvidado: aparco en el nivel 3.');
+  expect(memoryCommand('olvida todo')).toMatch(/las 2 cosas|la única cosa/);
+  expect(memoryCommand('borra todos mis recuerdos')).toBe('Hecho. He olvidado todo lo que me pediste recordar.');
+  expect(memoryNote()).toBe('');
+  expect(memoryCommand('recuerda que mi contraseña de wifi es hunter2')).toBe('No guardo contraseñas, códigos ni números de tarjeta.');
+  expect(memoryCommand('recuerda cuando hablamos de coches')).toBeNull();
+  expect(memoryNote()).toBe('');
+});
+
+it.each([
+  ['¿qué tiempo hace en Madrid mañana?', { kind: 'weather', query: 'Madrid' }],
+  ['¿va a llover hoy?', { kind: 'weather', query: '' }],
+  ['noticias sobre críquet', { kind: 'news', query: 'críquet' }],
+  ['busca en internet la altura del monte Kenia', { kind: 'web', query: 'la altura del monte Kenia' }],
+  ['quién ganó el partido ayer', { kind: 'web', query: 'quién ganó el partido ayer' }],
+])('looks up Spanish "%s"', (text, want) => expect(wants(text)).toEqual(want));
+
+it.each(['cuál es la capital de Francia', 'cuéntame un chiste', 'cómo estás', 'escribe un poema sobre la lluvia'])('answers Spanish "%s" without looking it up', (text) =>
+  expect(wants(text)).toBeNull(),
+);

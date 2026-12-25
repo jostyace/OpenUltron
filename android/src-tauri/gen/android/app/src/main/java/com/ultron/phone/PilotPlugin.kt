@@ -26,6 +26,7 @@ class RouteArgs {
 class FlyArgs {
     var request: String = ""
     var routes: Array<RouteArgs> = emptyArray()
+    var lang: String = ""
 }
 
 @InvokeArg
@@ -58,7 +59,7 @@ class PilotPlugin(private val activity: Activity) : Plugin(activity) {
         val routes = args.routes.filter { val u = Uri.parse(it.url); u.scheme == "https" && u.authority in CLOUDS && u.path?.endsWith("/chat/completions") == true }
             .map { PilotRoute(it.url, it.key, JSONObject(it.body)) }
         if (routes.isEmpty() || args.request.isBlank()) return invoke.reject("no AI")
-        work.execute { invoke.resolve(JSObject().apply { put("said", service.fly(args.request, routes)) }) }
+        work.execute { invoke.resolve(JSObject().apply { put("said", service.fly(args.request, routes, args.lang)) }) }
     }
 
     /** Watches you do a task once and keeps it under [LessonArgs.name]. No AI sees any of it. */

@@ -3,6 +3,7 @@
  * The facts are looked up first and handed to the AI with your question, so any AI can use them, Gemma too.
  */
 import { invoke } from '@tauri-apps/api/core';
+import { isSpanish } from './language';
 
 // ------------------------------------------------------------------- remember
 const MEMORY = 'ultron.phone.memory';
@@ -17,35 +18,44 @@ const load = (): string[] => {
 const save = (items: string[]) => localStorage.setItem(MEMORY, JSON.stringify(items.slice(-50)));
 const words = (s: string): string[] => s.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
 // What Ultron remembers goes to your AI with each question, so these never get in.
-const SECRET = /\b(passwords?|passcode|pin|otp|cvv|card number)\b|पासवर्ड|पिन|(?:\d[ -]?){12,}/iu;
+const SECRET = /\b(passwords?|passcode|pin|otp|cvv|card number|contrase[ñn]as?|claves?|c[oó]digos?|tarjetas?)\b|पासवर्ड|पिन|(?:\d[ -]?){12,}/iu;
+const STOP_EN = new Set(['where', 'when', 'what', 'who', 'how', 'i', 'my', 'the', 'a', 'an', 'is', 'are', 'was', 'that', 'about', 'of', 'for', 'it', 'this']);
+const STOP_ES = new Set(['donde', 'dónde', 'cuando', 'cuándo', 'que', 'qué', 'quien', 'quién', 'como', 'cómo', 'mi', 'mis', 'el', 'la', 'los', 'las', 'un', 'una', 'es', 'son', 'era', 'eso', 'esto', 'sobre', 'de', 'del', 'para', 'por', 'que', 'me', 'te', 'se', 'lo', 'le', 'y', 'o', 'en', 'con', 'al']);
 
 /** "Remember that …", "what do you remember", "forget …": done here, no AI. Null when it is something else. */
 export function memoryCommand(said: string): string | null {
-  const text = said.trim().replace(/^(?:(?:hey|ok|okay)\s+)?(?:ultron[\s,.!]+)?(?:please\s+)?/i, '').replace(/[\s.!?]+$/, '');
+  const es = isSpanish(said);
+  const text = said.trim().replace(/^[^\p{L}\p{N}]+/u, '').replace(/^(?:(?:hey|ok|okay|oye|hola)\s+)?(?:ultron[\s,.!]+)?(?:(?:please|por favor|puedes|me puedes)\s+)?/i, '').replace(/[\s.!?]+$/, '');
   const items = load();
-  let m = text.match(/^remember (?:that |this:? )?(.{3,200})$/i);
-  if (m && !/^(?:me|when|how|the time|what|who|where|it|this|that)\b/i.test(m[1])) {
-    if (SECRET.test(m[1])) return 'I don’t keep passwords, codes or card numbers.';
+  let m = text.match(/^remember (?:that |this:? )?(.{3,200})$/i) ?? text.match(/^(?:recuerda|acu[eé]rdate de|memoriza|guarda) (?:que |esto:? |esto )?(.{3,200})$/i);
+  if (m && !/^(?:me|when|how|the time|what|who|where|it|this|that|cu[aá]ndo|c[oó]mo|qu[eé]|qui[eé]n|d[oó]nde|me|que)\b/i.test(m[1])) {
+    if (SECRET.test(m[1])) return es ? 'No guardo contraseñas, códigos ni números de tarjeta.' : 'I don’t keep passwords, codes or card numbers.';
     save([...items.filter((x) => x.toLowerCase() !== m![1].toLowerCase()), m[1]]);
-    return `I’ll remember: ${m[1]}.`;
+    return es ? `Lo recordaré: ${m[1]}.` : `I’ll remember: ${m[1]}.`;
   }
-  if (/^(?:what (?:do|did) you (?:know|remember)(?: about me)?|what have i (?:told|asked) you to remember)$/i.test(text))
-    return items.length ? `You asked me to remember: ${items.join('; ')}.` : 'You haven’t asked me to remember anything yet.';
-  if (/^delete all my memories$/i.test(text)) {
+  if (/^(?:what (?:do|did) you (?:know|remember)(?: about me)?|what have i (?:told|asked) you to remember|qu[eé] (?:recuerdas|sabes) (?:de m[ií]|sobre m[ií])?|qu[eé] te he (?:dicho|pedido) que recuerde)$/i.test(text))
+    return items.length
+      ? es ? `Me pediste que recordara: ${items.join('; ')}.` : `You asked me to remember: ${items.join('; ')}.`
+      : es ? 'Todavía no me has pedido que recuerde nada.' : 'You haven’t asked me to remember anything yet.';
+  if (/^(?:delete all my memories|borra todos mis recuerdos|olvida todo lo que te he dicho)$/i.test(text)) {
     save([]);
-    return 'Done. I’ve forgotten everything you asked me to remember.';
+    return es ? 'Hecho. He olvidado todo lo que me pediste recordar.' : 'Done. I’ve forgotten everything you asked me to remember.';
   }
-  if (/^forget (?:everything|all(?: of it)?|it all)(?: (?:about me|you know.*))?$/i.test(text))
-    return items.length ? `That would delete ${items.length === 1 ? 'the one thing' : `all ${items.length} things`} I remember. To do it, say: delete all my memories.` : 'There is nothing to forget.';
-  m = text.match(/^forget (?:that |about |what i said about )?(.{3,100})$/i);
-  if (m && !/^(?:it|this|that)$/i.test(m[1])) {
-    const want = words(m[1]).filter((w) => !/^(?:where|when|what|who|how|i|my|the|a|an|is|are|was|that|about|of|for)$/.test(w));
+  if (/^(?:forget (?:everything|all(?: of it)?|it all)(?: (?:about me|you know.*))?|olvida (?:todo|toda la informaci[oó]n)(?: (?:sobre m[ií]|lo que sabes.*))?)$/i.test(text))
+    return items.length
+      ? es
+        ? `Eso borraría ${items.length === 1 ? 'la única cosa' : `las ${items.length} cosas`} que recuerdo. Para hacerlo, di: borra todos mis recuerdos.`
+        : `That would delete ${items.length === 1 ? 'the one thing' : `all ${items.length} things`} I remember. To do it, say: delete all my memories.`
+      : es ? 'No hay nada que olvidar.' : 'There is nothing to forget.';
+  m = text.match(/^forget (?:that |about |what i said about )?(.{3,100})$/i) ?? text.match(/^(?:olvida|olv[ií]date de|borra) (?:que |sobre |lo que dije de )?(.{3,100})$/i);
+  if (m && !/^(?:it|this|that|eso|esto)$/i.test(m[1])) {
+    const want = words(m[1]).filter((w) => !STOP_EN.has(w) && !STOP_ES.has(w));
     if (!want.length) return null;
     const hits = items.filter((x) => want.every((w) => words(x).includes(w)));
     if (!hits.length) return null;
-    if (hits.length > 1) return `I remember ${hits.length} things like that: ${hits.join('; ')}. Which one?`;
+    if (hits.length > 1) return es ? `Recuerdo ${hits.length} cosas parecidas: ${hits.join('; ')}. ¿Cuál?` : `I remember ${hits.length} things like that: ${hits.join('; ')}. Which one?`;
     save(items.filter((x) => x !== hits[0]));
-    return `Forgotten: ${hits[0]}.`;
+    return es ? `Olvidado: ${hits[0]}.` : `Forgotten: ${hits[0]}.`;
   }
   return null;
 }
@@ -61,7 +71,8 @@ export const HANDS_NOTE =
 export const HANDS_SAID = 'I can’t do that from this chat, but Pilot can: tap the crosshair next to the text box.';
 /** A small AI sometimes reads HANDS_NOTE out instead of following it (issue #306). HANDS_SAID
  *  counts too, so the rest of the note is dropped as it streams in after the swap. */
-export const recitesHands = (reply: string): boolean => /can(?:not|['’]t) open apps, tap, type/i.test(reply) || reply.includes(HANDS_SAID);
+export const recitesHands = (reply: string): boolean =>
+  /can(?:not|['’]t) open apps, tap, type|no puedo (?:abrir apps|tocar|escribir|hacer eso desde este chat)/i.test(reply) || reply.includes(HANDS_SAID);
 
 export const memoryNote = (): string => {
   const items = load();
@@ -73,20 +84,22 @@ export type Want = { kind: 'weather' | 'news' | 'web'; query: string };
 
 /** What has to be looked up for this question, or null when the AI can answer from what it knows. */
 export function wants(said: string): Want | null {
-  const text = said.trim().replace(/^(?:(?:hey|ok|okay)\s+)?(?:ultron[\s,.!]+)?(?:(?:please|can you|could you)\s+)*/i, '').replace(/[\s.!?]+$/, '');
-  if (/\b(?:weather|forecast|temperature outside)\b|\b(?:will it|is it going to|is it) rain(?:ing)?\b|मौसम/iu.test(text)) {
-    const place = text.match(/\b(?:in|for|at) (?!(?:the )?(?:morning|evening|afternoon|weekend|next|today|tomorrow|tonight)\b)([\p{L}\p{M} .'-]{2,50}?)(?= (?:today|tomorrow|tonight|now|right now|this|next|on)\b|$)/iu);
+  const text = said.trim().replace(/^[^\p{L}\p{N}]+/u, '').replace(/^(?:(?:hey|ok|okay|oye|hola)\s+)?(?:ultron[\s,.!]+)?(?:(?:please|por favor|can you|could you|puedes|me puedes)\s+)*/i, '').replace(/[\s.!?]+$/, '');
+  if (/\b(?:weather|forecast|temperature outside|clima|pron[oó]stico)\b|\btiempo (?:hace|va a hacer|de hoy|de mañana|en)\b|\b(?:will it|is it going to|is it) rain(?:ing)?\b|\bva a llover\b|\best[aá] lloviendo\b|मौसम/iu.test(text)) {
+    const place =
+      text.match(/\b(?:in|for|at) (?!(?:the )?(?:morning|evening|afternoon|weekend|next|today|tomorrow|tonight)\b)([\p{L}\p{M} .'-]{2,50}?)(?= (?:today|tomorrow|tonight|now|right now|this|next|on)\b|$)/iu) ??
+      text.match(/\ben (?!(?:la |el )?(?:mañana|tarde|noche|semana|fin de semana)(?:\b|$))([\p{L}\p{M} .'-]{2,50}?)(?= (?:hoy|mañana|ahora|esta|este|el|la|por)\b|$)/iu);
     return { kind: 'weather', query: place ? place[1].trim() : '' };
   }
-  let m = text.match(/\b(?:news|headlines)\b(?: (?:about|on|from|of|in|for) (.{2,80}))?/i);
+  let m = text.match(/\b(?:news|headlines|noticias|titulares)\b(?: (?:about|on|from|of|in|for|sobre|de|en) (.{2,80}))?/i);
   if (m) {
-    const topic = (m[1] ?? text.match(/(?:latest|today'?s?|the) (.{2,40}?) (?:news|headlines)$/i)?.[1] ?? '').replace(/^(?:today|the world)$/i, '');
-    return { kind: 'news', query: topic.replace(/^(?:latest|top|today'?s?)$/i, '').trim() };
+    const topic = (m[1] ?? text.match(/(?:latest|today'?s?|the|[uú]ltimas|de hoy|las) (.{2,40}?) (?:news|headlines|noticias|titulares)$/i)?.[1] ?? '').replace(/^(?:today|the world|hoy|el mundo)$/i, '');
+    return { kind: 'news', query: topic.replace(/^(?:latest|top|today'?s?|[uú]ltimas|principales)$/i, '').trim() };
   }
-  m = text.match(/^(?:(?:search|look)(?: up)?(?: (?:the )?(?:web|internet|online))?(?: for)?|google|look up) (?!(?:my|in|on|at)\b)(.{2,150}?)(?: (?:and|then) tell me.*)?$/i);
+  m = text.match(/^(?:(?:search|look)(?: up)?(?: (?:the )?(?:web|internet|online))?(?: for)?|google|look up|busca(?:r)?(?: en (?:internet|google|la web))?|googlea|consulta) (?!(?:my|in|on|at|mi|mis|en|tu|tus)\b)(.{2,150}?)(?: (?:and|then|y|y luego) (?:tell me|dime|cu[eé]ntame).*)?$/i);
   if (m) return { kind: 'web', query: m[1] };
   // Things that change: what the AI learned long ago would be wrong.
-  if (words(text).length >= 3 && /\b(?:latest|currently|current (?:price|president|prime minister|ceo|champion|version|score)|right now|today'?s|price of|who won|live score|score of|release date|stock price|exchange rate)\b/i.test(text) && !/\b(?:my|your|you)\b/i.test(text))
+  if (words(text).length >= 3 && /(?<![\p{L}\p{M}])(?:latest|currently|current (?:price|president|prime minister|ceo|champion|version|score)|right now|today'?s|price of|who won|live score|score of|release date|stock price|exchange rate|[uú]ltim[oa]s?|actualmente|precio (?:de|actual)|qui[eé]n gan[oó]|resultado (?:de|en vivo)|fecha de lanzamiento|tipo de cambio)(?![\p{L}\p{M}])/iu.test(text) && !/\b(?:my|your|you|mi|tu|tus|yo)\b/i.test(text))
     return { kind: 'web', query: text };
   return null;
 }

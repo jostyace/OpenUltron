@@ -102,3 +102,35 @@ it('starts empty when what was kept is broken', async () => {
   kept.set('ultron.phone.routines', '[{"say":"x"},5,null]');
   expect(await routineCommand('my routines')).toMatch(/no routines yet/);
 });
+
+it('makes, runs, lists, explains and deletes routines in Spanish', async () => {
+  const es = (text: string, still = () => true) => routineCommand(text, still, 'es-ES');
+  expect(await es('¿cuáles son mis rutinas?')).toMatch(/Todavía no tienes rutinas/);
+  expect(await es('cuando diga hora de cine, volumen 40 y abre Netflix')).toBe('Guardada. “hora de cine” hará esto: volumen 40 y abre Netflix.');
+  expect(routines()).toEqual([{ say: 'hora de cine', steps: ['volumen 40', 'abre Netflix'] }]);
+  expect(await es('cuáles son mis rutinas')).toBe('Tienes una rutina: “hora de cine”.');
+  expect(await es('qué hace hora de cine')).toBe('“hora de cine” hace esto: volumen 40 y abre Netflix.');
+  expect(await es('hora de cine')).toBe('volume. No pude hacer esto: abre Netflix.');
+  expect(await es('cuando diga hora de cine, volumen 30')).toBe('Cambiada. “hora de cine” hará esto: volumen 30.');
+  expect(await es('borra la rutina hora de cine')).toBe('Rutina “hora de cine” eliminada.');
+  expect(await es('borra todas mis rutinas')).toBe('No tienes rutinas.');
+  expect(routines()).toEqual([]);
+});
+
+it('understands Spanish moments and step words', async () => {
+  expect(await routineCommand('cuando llegue a casa, volumen 60 y enciende la linterna', () => true, 'es-ES')).toMatch(/^Guardada\./);
+  expect(routines()).toEqual([{ say: 'estoy en casa', steps: ['volumen 60', 'enciende la linterna'] }]);
+  expect(await routineCommand('estoy en casa', () => true, 'es-ES')).toBe('volume. torch.');
+  expect(actions()).toEqual(['volume', 'torch']);
+  expect(await routineCommand('cuando me voy a dormir, apaga la linterna', () => true, 'es-ES')).toMatch(/^Guardada\./);
+  expect(await routineCommand('buenas noches', () => true, 'es-ES')).toBe('torch.');
+  expect(await routineCommand('cuando diga película, volumen 40 y abre Maps', () => true, 'es-ES')).toMatch(/^Guardada\./);
+  expect(await routineCommand('cuando diga dos, abre Maps y abre Netflix', () => true, 'es-ES')).toMatch(/una sola app/);
+});
+
+it('leaves Spanish that is not a routine alone', async () => {
+  for (const text of ['cuando era joven, todo era diferente', 'qué hace la fotosíntesis', 'abre Maps', 'buenas noches', 'olvida dónde aparqué', 'hazme un café']) {
+    expect(await routineCommand(text, () => true, 'es-ES')).toBeNull();
+  }
+  expect(routines()).toEqual([]);
+});

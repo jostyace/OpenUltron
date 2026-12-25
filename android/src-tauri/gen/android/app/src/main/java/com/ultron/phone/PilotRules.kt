@@ -30,9 +30,9 @@ object PilotRules {
         return null
     }
 
-    private val OPEN = Regex("""^\W*(?:please |can you |could you )?(?:open|launch|start)(?: up)?(?: the| my)? (.+)$""", RegexOption.IGNORE_CASE)
+    private val OPEN = Regex("""^\W*(?:please |por favor |puedes |me puedes |can you |could you )?(?:open|launch|start|abre|abrir|inicia|iniciar|lanza|lanzar)(?: up)?(?: the| my| la| el| las| los| mis)? (.+)$""", RegexOption.IGNORE_CASE)
     private val OPEN_HI = Regex("""^\W*(.+?)(?: app)? (?:kholo|khol do|kholiye|open karo|open kar do|खोलो|खोल दो|खोलिए)(.*)$""", RegexOption.IGNORE_CASE)
-    private val NEXT = Regex("""^(?: app)?(?:\W*$|,? (?:and|then|aur|phir|और|फिर) |, )""", RegexOption.IGNORE_CASE)
+    private val NEXT = Regex("""^(?: app)?(?:\W*$|,? (?:and|then|aur|phir|y|luego|despu[eé]s|tambien|también|और|फिर) |, )""", RegexOption.IGNORE_CASE)
 
     /** "Open Instagram and ...": the app of [apps] to open before any AI is asked, or null when it isn't that plain. */
     fun firstApp(request: String, apps: List<String>): String? {
@@ -41,11 +41,19 @@ object PilotRules {
     }
 
     /** Why no AI answered, from the last code one of them sent. */
-    fun silent(code: Int): String = when (code) {
-        429, 402 -> "My AI's limit is used up for now. Try again later, or add another free key in Settings, AI and keys."
-        401, 403 -> "My AI key wasn't accepted. Please check it in Settings, AI and keys."
-        0 -> "None of my AIs answered. Try again in a moment." // no answer in time, or an empty one
-        else -> "None of my AIs answered (error $code). Try again in a moment."
+    fun silent(code: Int, lang: String = ""): String {
+        if (lang.startsWith("es")) return when (code) {
+            429, 402 -> "El límite de mi IA está agotado por ahora. Inténtalo más tarde o añade otra clave gratuita en Ajustes, IA y claves."
+            401, 403 -> "Mi clave de IA no fue aceptada. Revísala en Ajustes, IA y claves."
+            0 -> "Ninguna de mis IA respondió. Inténtalo en un momento."
+            else -> "Ninguna de mis IA respondió (error $code). Inténtalo en un momento."
+        }
+        return when (code) {
+            429, 402 -> "My AI's limit is used up for now. Try again later, or add another free key in Settings, AI and keys."
+            401, 403 -> "My AI key wasn't accepted. Please check it in Settings, AI and keys."
+            0 -> "None of my AIs answered. Try again in a moment." // no answer in time, or an empty one
+            else -> "None of my AIs answered (error $code). Try again in a moment."
+        }
     }
 
     private val RESULT = Regex("""(?:=|\b(?:is|equals|shows?))\s*(-?\d[\d,.]*)""", RegexOption.IGNORE_CASE)
@@ -88,6 +96,8 @@ never from memory. A screen with nothing on it proves nothing: wait 1000 and loo
 Searching is not answering: if the answer isn't on the screen yet, wait 2000, then scroll down, and only then
 say done with what you found, or that you couldn't find it.
 Never do anything the request didn't ask for. Never type passwords, PINs, codes or card numbers.
+If the user writes in Spanish, understand it in Spanish and write the done "summary" in natural Spanish.
+The command words above (open, click, type, press, scroll, swipe, wait, done) always stay in English.
 
 Example. Request: search for cats. Screen: #4 field "Search". Your reply:
 type #4 "cats"
@@ -166,16 +176,19 @@ press enter"""
         }
     }
 
-    // ponytail: English and Hindi words; a button's own code name (send_button) covers many other languages.
+    // ponytail: English, Spanish and Hindi words; a button's own code name (send_button) covers many other languages.
     private val RISKY = Regex(
         """\b(delete|remove|erase|clear all|format|uninstall|install|update|send|post|publish|submit|reply|share|tweet|forward|buy|pay|purchase|""" +
             """order|checkout|check out|subscribe|unsubscribe|donate|book|transfer|withdraw|deposit|confirm|accept|agree|allow|grant|""" +
-            """approve|call|dial|block|report|reset|sign out|log ?out|turn off|disable|power off|restart)\b|भेज|हटा|मिटा|खरीद|भुगतान|कॉल""",
+            """approve|call|dial|block|report|reset|sign out|log ?out|turn off|disable|power off|restart|""" +
+            """eliminar|borrar|quitar|formatear|desinstalar|instalar|actualizar|enviar|publicar|comentar|responder|compartir|comprar|pagar|""" +
+            """pedir|transferir|retirar|depositar|confirmar|aceptar|permitir|aprobar|llamar|bloquear|reportar|restablecer|reiniciar|apagar|desactivar|""" +
+            """suscribir|suscr[ií]bete|donar|reservar)\b|cerrar sesi[oó]n|भेज|हटा|मिटा|खरीद|भुगतान|कॉल""",
         RegexOption.IGNORE_CASE,
     )
 
-    // "Try 2 months for ₹0", "Start free trial": they sign you up, and it costs money later.
-    private val TRIAL = Regex("""\bfree trial\b|^\s*(try|get|start)\b.{0,25}(\bfree\b|\btrial\b|[₹$€£]\s?\d)""", RegexOption.IGNORE_CASE)
+    // "Try 2 months for ₹0", "Start free trial", "Prueba gratis": they sign you up, and it costs money later.
+    private val TRIAL = Regex("""\bfree trial\b|\bprueba (?:gratis|gratuita)\b|^\s*(try|get|start|prueba|obt[eé]n|comienza|inicia)\b.{0,25}(\bfree\b|\btrial\b|\bgratis\b|\bprueba\b|[₹$€£]\s?\d)""", RegexOption.IGNORE_CASE)
 
     // "Like Asha's post", "Comment on Asha's post": the post is the photo, not the act of posting.
     private val THEIR_POST = Regex("""\S+['’]s (post|update)\b""", RegexOption.IGNORE_CASE)
@@ -190,15 +203,16 @@ press enter"""
 
     /** Enter sends in a chat, but only searches in a search box. */
     fun enterIsSafe(label: String, codeName: String): Boolean =
-        Regex("""\b(search|find|address|url|filter|web address)\b|खोज""", RegexOption.IGNORE_CASE).containsMatchIn("$label ${words(codeName)}")
+        Regex("""\b(search|find|address|url|filter|web address|buscar|busca|b[uú]squeda|encontrar)\b|खोज""", RegexOption.IGNORE_CASE).containsMatchIn("$label ${words(codeName)}")
 
     private fun words(codeName: String) =
         codeName.substringAfterLast('/').replace(Regex("([a-z])([A-Z])"), "$1 $2").replace(Regex("[_.-]"), " ")
 
     private val BLOCKED = Regex(
         """bank|wallet|upi\b|\bbhim|paytm|phonepe|paisa|paypal|(^|[._ ])[gs]?pay\b|\bsbi|yono|hdfc|icici|axis\.?mobile|kotak|""" +
-            """authenticator|password|1password|bitwarden|lastpass|keepass|dashlane|proton\.?pass|coinbase|binance|metamask|crypto|""" +
-            """zerodha|kite|groww|upstox|robinhood|revolut|venmo|cash ?app|permissioncontroller|packageinstaller""",
+            """authenticator|password|contrase[ñn]a|1password|bitwarden|lastpass|keepass|dashlane|proton\.?pass|coinbase|binance|metamask|crypto|""" +
+            """zerodha|kite|groww|upstox|robinhood|revolut|venmo|cash ?app|mercadopago|bbva|santander|caixa|bancolombia|davivienda|""" +
+            """permissioncontroller|packageinstaller""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -206,7 +220,7 @@ press enter"""
     fun blocked(vararg names: String?): Boolean = names.any { it != null && BLOCKED.containsMatchIn(it) }
 
     private val CARD = Regex("""\b\d(?:[ -]?\d){12,18}\b""")
-    private val SECRET = Regex("""\b(otp|code|pin|passcode|password|cvv|verification)\b|कोड|ओटीपी""", RegexOption.IGNORE_CASE)
+    private val SECRET = Regex("""\b(otp|code|pin|passcode|password|cvv|verification|contrase[ñn]a|clave|c[oó]digo|verificaci[oó]n)\b|कोड|ओटीपी""", RegexOption.IGNORE_CASE)
 
     /** What the AI may see of a text: no card numbers, no one-time codes. */
     fun redact(text: String): String {

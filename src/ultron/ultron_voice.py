@@ -26,6 +26,10 @@ HINDI_VOICE = os.environ.get("ULTRON_HINDI_VOICE", languages.get("hi")["tts_voic
 # way, and the Hindi voice reads it far better (Whisper check: 0.97 vs 0.78 match).
 # ponytail: a word list, not a language model; grow it from what Ultron actually says.
 _HINGLISH = set(languages.get("hi")["latin_words"])
+# Spanish replies get a Spanish voice: an English voice reads them with the wrong sounds.
+SPANISH_VOICE = os.environ.get("ULTRON_SPANISH_VOICE", languages.get("es")["tts_voice"])
+_SPANISH = set(languages.get("es")["latin_words"])
+_SPANISH_ACCENT = re.compile(r"[ñáéíóúü¿¡]", re.I)
 
 
 def is_hindi(text: str) -> bool:
@@ -35,6 +39,17 @@ def is_hindi(text: str) -> bool:
     words = re.findall(r"[a-z]+", text.lower())
     hits = sum(w in _HINGLISH for w in words)
     return hits >= 2 and hits >= 0.25 * len(words)
+
+
+def is_spanish(text: str) -> bool:
+    """A Spanish accent, or enough Spanish words (short phrases need only one)."""
+    if _SPANISH_ACCENT.search(text):
+        return True
+    words = re.findall(r"[a-záéíóúüñ]+", text.lower())
+    hits = sum(w in _SPANISH for w in words)
+    if not hits:
+        return False
+    return (hits >= 2 and hits >= 0.25 * len(words)) or (len(words) <= 4 and hits >= 1)
 
 
 def fx(audio: np.ndarray, sr: int, amount: float | None = None) -> np.ndarray:
@@ -86,7 +101,7 @@ def synth(text: str, voice: str | None = None) -> tuple[np.ndarray, int]:
         buf = b""
         async for chunk in edge_tts.Communicate(
             text,
-            HINDI_VOICE if is_hindi(text) else voice or VOICE,
+            HINDI_VOICE if is_hindi(text) else SPANISH_VOICE if is_spanish(text) else voice or VOICE,
             rate=RATE,
             pitch=PITCH,
         ).stream():
@@ -125,6 +140,9 @@ if __name__ == "__main__":
     assert is_hindi("नमस्ते सर")
     assert not is_hindi("It's 12:26 AM. Your latest email is from GitHub.")
     assert not is_hindi("Open my email and read the latest message to me.")
+    assert is_spanish("Hola señor, ¿en qué puedo ayudarte?")
+    assert is_spanish("El clima en Madrid está soleado y hace 24 grados.")
+    assert not is_spanish("Open my email and read the latest message to me.")
     print("ultron fx ok")
     if len(sys.argv) > 1:  # python -m ultron.ultron_voice out.wav "text"
         a, r = synth(

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { isHindi, replyIn } from './language';
+import { isHindi, isSpanish, replyIn } from './language';
+
+describe('isSpanish', () => {
+  it.each(['Hola, ¿cómo estás?', 'Abre la cámara', 'Ponme música', '¿Qué hora es?', 'Recuérdame a las cinco'])('Spanish: %s', (t) => expect(isSpanish(t)).toBe(true));
+  it.each(['Open WhatsApp.', 'Good morning, sir', 'Play Tum Hi Ho by Arijit Singh'])('not Spanish: %s', (t) => expect(isSpanish(t)).toBe(false));
+});
 
 describe('isHindi (which voice reads it)', () => {
   it.each(['आज मौसम अच्छा है', 'YouTube Music खोल दिया, sir', 'नमस्ते'])('Hindi: %s', (t) => expect(isHindi(t)).toBe(true));
@@ -16,6 +21,12 @@ describe('replyIn', () => {
   it('leaves a language chosen in Settings alone', () => {
     expect(replyIn('What is the weather?', 'hi-IN')).toBe('');
     expect(replyIn('What is the weather?', 'pt-BR')).toBe('');
+    expect(replyIn('Hola, ¿qué hora es?', 'es-ES')).toBe('');
+    expect(replyIn('Hola, ¿qué hora es?', 'es-MX')).toBe('');
+  });
+  it('answers in Spanish when an English UI hears Spanish', () => {
+    expect(replyIn('Hola, ¿qué hora es?', 'en-IN')).toMatch(/en español natural/);
+    expect(replyIn('Abre la cámara', 'en-US')).toMatch(/en español natural/);
   });
   it('says nothing about numbers alone', () => expect(replyIn('12', 'en-IN')).toBe(''));
 });

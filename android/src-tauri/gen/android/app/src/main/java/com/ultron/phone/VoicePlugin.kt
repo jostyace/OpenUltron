@@ -65,6 +65,7 @@ class QrArgs {
 class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     private var recognizer: SpeechRecognizer? = null
     private var pending: Invoke? = null // the listen call still waiting for a sentence
+    private var pendingLang = "en-US" // language of the listen call still waiting for a sentence
     private var disconnects = 0 // error 11s in a row, without a sentence in between
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -115,6 +116,7 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
                 answer(pending, "") // a newer listen replaces it
             }
             pending = invoke
+            pendingLang = args.lang
             begin(invoke, args.lang)
         }
     }
@@ -132,7 +134,12 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     private fun fail(invoke: Invoke, error: Int) {
         if (pending !== invoke) return
         pending = null
-        invoke.reject(if (error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED) "Your phone's speech service isn't answering. Tap the core to try again." else "Speech recognizer error $error")
+        val es = pendingLang.startsWith("es")
+        invoke.reject(
+            if (error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED) {
+                if (es) "El servicio de voz de tu teléfono no responde. Toca el núcleo para intentarlo de nuevo." else "Your phone's speech service isn't answering. Tap the core to try again."
+            } else (if (es) "Error del reconocedor de voz $error" else "Speech recognizer error $error")
+        )
     }
 
     // One recognizer, reused. Destroying and re-binding it for every sentence makes some
@@ -180,7 +187,11 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
             // Android 13 and newer: words of ours it otherwise hears wrong ("orb mode" became "OB mode")
-            putStringArrayListExtra("android.speech.extra.BIASING_STRINGS", arrayListOf("Ultron", "orb mode", "humanoid mode", "Pilot"))
+            putStringArrayListExtra(
+                "android.speech.extra.BIASING_STRINGS",
+                if (lang.startsWith("es")) arrayListOf("Ultron", "modo orbe", "modo humanoide", "Piloto")
+                else arrayListOf("Ultron", "orb mode", "humanoid mode", "Pilot"),
+            )
         })
     }
 

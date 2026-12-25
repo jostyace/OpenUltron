@@ -33,6 +33,8 @@ const TITLES: Record<SettingsPage, string> = {
   notes: 'What’s new',
 };
 const LANGS: Record<Settings['lang'], string> = {
+  'es-ES': 'Español (España)',
+  'es-MX': 'Español (Latinoamérica)',
   'en-IN': 'English (India)',
   'en-GB': 'English (UK)',
   'en-US': 'English (US)',
@@ -173,8 +175,8 @@ export function PhoneSettings(p: Props) {
               <label>
                 Voice
                 <select value={s.browserVoice} onChange={(e) => update({ browserVoice: e.target.value })}>
-                  <option value="">Auto (best British voice)</option>
-                  {p.phoneVoices.filter((v) => /^en/i.test(v.lang)).map((v) => <option key={v.name} value={v.name}>{v.name} · {v.lang}</option>)}
+                  <option value="">Auto (best voice for your language)</option>
+                  {p.phoneVoices.filter((v) => v.lang.toLowerCase().startsWith(s.lang.slice(0, 2).toLowerCase())).map((v) => <option key={v.name} value={v.name}>{v.name} · {v.lang}</option>)}
                 </select>
               </label>
             ) : (

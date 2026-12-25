@@ -59,4 +59,42 @@ it('hands back what the phone cannot do', async () => {
   expect(await runCommand({ action: 'open', text: 'clock' })).toBe('Opening Clock.');
   expect(await runCommand({ action: 'open', text: 'door' })).toBeNull();
   expect(await runCommand({ action: 'toofar' })).toMatch(/24 hours/);
+  expect(await runCommand({ action: 'toofar' }, 'es-ES')).toMatch(/24 horas/);
+});
+
+it.each([
+  ['Abre WhatsApp.', { action: 'open', text: 'WhatsApp' }],
+  ['oye Ultron, abre la cámara, por favor', { action: 'open', text: 'cámara' }],
+  ['abre los ajustes de wifi', { action: 'settings', text: 'wifi' }],
+  ['abre la configuración de la batería', { action: 'settings', text: 'battery' }],
+  ['pon una alarma a las 7:30', { action: 'alarm', hour: 19, minute: 30, text: '' }],
+  ['pon una alarma a las 7 y media de la tarde', { action: 'alarm', hour: 19, minute: 30, text: '' }],
+  ['despiértame a las 7', { action: 'alarm', hour: 7, minute: 0, text: 'Despertar' }],
+  ['ponme un temporizador de 10 minutos', { action: 'timer', number: 600 }],
+  ['20 minutos de temporizador', { action: 'timer', number: 1200 }],
+  ['recuérdame en 20 minutos que revise el horno', { action: 'remindin', number: 1200, text: 'revise el horno' }],
+  ['recuérdame que llame a mamá en una hora', { action: 'remindin', number: 3600, text: 'llame a mamá' }],
+  ['recuérdame a las 5 pm que llame a mamá', { action: 'remindat', hour: 17, minute: 0, text: 'llame a mamá' }],
+  ['recuérdame lavar la ropa mañana a las 9', { action: 'remindat', hour: 9, minute: 0, text: 'lavar la ropa' }],
+  ['recuérdame en 30 horas que riegue las plantas', { action: 'toofar' }],
+  ['pausa la música', { action: 'pause' }],
+  ['siguiente canción', { action: 'next' }],
+  ['volumen 40', { action: 'volume', number: 40 }],
+  ['pon el volumen a 30', { action: 'volume', number: 30 }],
+  ['sube el volumen', { action: 'louder' }],
+  ['baja el volumen', { action: 'quieter' }],
+  ['más alto', { action: 'louder' }],
+  ['enciende la linterna', { action: 'torch', number: 1 }],
+  ['apaga la linterna', { action: 'torch', number: 0 }],
+  ['silencia el teléfono', { action: 'volume', number: 0 }],
+  ['cuánta batería tengo', { action: 'battery' }],
+  ['llama al +34 612 345 678', { action: 'call', text: '+34612345678' }],
+  ['reproduce Despacito en YouTube', { action: 'playthis', text: 'Despacito' }],
+  ['ponme una canción llamada Kesariya', { action: 'playthis', text: 'Kesariya' }],
+])('Spanish: %s', (text, want) => expect(said(text)).toEqual(want));
+
+it('linked to the PC, Spanish "en mi teléfono" does it on the phone', () => {
+  expect(said('abre youtube', true)).toBeNull();
+  expect(said('abre youtube en mi teléfono', true)).toEqual({ action: 'open', text: 'youtube' });
+  expect(said('enciende la linterna en el móvil', true)).toEqual({ action: 'torch', number: 1 });
 });

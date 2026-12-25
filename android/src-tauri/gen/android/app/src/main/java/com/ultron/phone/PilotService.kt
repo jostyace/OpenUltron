@@ -101,9 +101,12 @@ class PilotService : AccessibilityService() {
     private fun hangUp() = calls.toList().forEach { c -> Thread { c.disconnect() }.start() }
 
     /** Does the request, off the main thread. Returns what to tell the user. */
-    fun fly(request: String, routes: List<PilotRoute>): String {
-        if (!claim()) return "I'm already driving. Press STOP first."
-        val said = try { drive(request, routes.toMutableList()) } catch (e: Stopped) { e.message!! } catch (_: Exception) { "Pilot hit a problem, so I stopped." }
+    fun fly(request: String, routes: List<PilotRoute>, lang: String = ""): String {
+        val es = lang.startsWith("es")
+        if (!claim()) return if (es) "Ya estoy conduciendo. Pulsa DETENER primero." else "I'm already driving. Press STOP first."
+        val said = try { drive(request, routes.toMutableList(), lang) } catch (e: Stopped) { e.message!! } catch (_: Exception) {
+            if (es) "Pilot tuvo un problema, así que me detuve." else "Pilot hit a problem, so I stopped."
+        }
         return finish(said)
     }
 
@@ -531,7 +534,8 @@ class PilotService : AccessibilityService() {
         return n.className?.contains("ProgressBar") == true || (0 until n.childCount).any { loading(n.getChild(it), depth + 1) }
     }
 
-    private fun drive(request: String, routes: MutableList<PilotRoute>): String {
+    private fun drive(request: String, routes: MutableList<PilotRoute>, lang: String = ""): String {
+        val es = lang.startsWith("es")
         val did = ArrayList<String>()
         var last = ""
         var same = 0
@@ -543,15 +547,19 @@ class PilotService : AccessibilityService() {
             settle()
         }
         repeat(ROUNDS) {
-            show("Looking", listOf("STOP"))
+            show(if (es) "Buscando" else "Looking", listOf("STOP"))
             var screen = read()
             // Android hides some private screens (passwords, payments) from apps like this one.
             if (screen.items.isEmpty() && screen.pkg != packageName) // read() already looked three times
                 // Nothing at all from the start: an app update can leave Android's switch on but dead.
-                return if (did.isEmpty() && screen.pkg.isEmpty()) "Android isn't showing me your screen. In its Accessibility settings, switch Ultron Pilot off and on again."
-                else "I can't see this screen, Android keeps it private. Please do this part yourself."
-            show("Thinking", listOf("STOP"))
-            val reply = ask(routes, "Request: $request\n\nDone so far:\n${did.takeLast(12).joinToString("\n").ifEmpty { "(nothing yet)" }}\n\nScreen now:\n${screen.text}")
+                return if (did.isEmpty() && screen.pkg.isEmpty()) {
+                    if (es) "Android no me muestra tu pantalla. En sus ajustes de Accesibilidad, desactiva y vuelve a activar Ultron Pilot."
+                    else "Android isn't showing me your screen. In its Accessibility settings, switch Ultron Pilot off and on again."
+                } else {
+                    if (es) "No puedo ver esta pantalla, Android la mantiene privada. Haz esta parte tú." else "I can't see this screen, Android keeps it private. Please do this part yourself."
+                }
+            show(if (es) "Pensando" else "Thinking", listOf("STOP"))
+            val reply = ask(routes, "Request: $request\n\nDone so far:\n${did.takeLast(12).joinToString("\n").ifEmpty { "(nothing yet)" }}\n\nScreen now:\n${screen.text}", lang)
             if (BuildConfig.DEBUG) android.util.Log.d("UltronPilot", "SCREEN\n${screen.text}\nREPLY\n$reply") // never in a release: screens hold personal text
             var acted = false
             for (line in PilotRules.commands(reply)) {
@@ -888,7 +896,7 @@ class PilotService : AccessibilityService() {
     }
 
     // --------------------------------------------------------------- asking
-    private fun ask(routes: MutableList<PilotRoute>, user: String): String {
+    private fun ask(routes: MutableList<PilotRoute>, user: String, lang: String = ""): String {
         refused = 0
         val said = PilotRules.quickest(routes, 6_000, { check(); SystemClock.sleep(2_000) }) { r ->
             check()
@@ -903,7 +911,8 @@ class PilotService : AccessibilityService() {
                 c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json")
                 c.setRequestProperty("Authorization", "Bearer ${r.key}")
-                val messages = JSONArray().put(JSONObject().put("role", "system").put("content", PilotRules.PROMPT)).put(JSONObject().put("role", "user").put("content", user))
+                val rules = PilotRules.PROMPT + if (lang.startsWith("es")) "\nEl usuario habla español: responde con los comandos en inglés y el resumen de done en español natural." else ""
+                val messages = JSONArray().put(JSONObject().put("role", "system").put("content", rules)).put(JSONObject().put("role", "user").put("content", user))
                 val body = JSONObject(r.body.toString()).put("messages", messages).put("stream", false)
                 c.outputStream.use { it.write(body.toString().toByteArray()) }
                 if (c.responseCode != 200) { refused = c.responseCode; return@quickest null }
@@ -919,7 +928,7 @@ class PilotService : AccessibilityService() {
         }
         hangUp() // whoever is still thinking about this screen
         check()
-        return said ?: throw Stopped(PilotRules.silent(refused))
+        return said ?: throw Stopped(PilotRules.silent(refused, lang))
     }
 
     /** Your yes, on Ultron's own bar. No answer in 30 seconds means no. */

@@ -2,6 +2,16 @@
 const HINGLISH =
   /\b(kya|kyu|kyun|kyon|hai|hain|nahi|nahin|mujhe|mera|meri|mere|tum|tumhara|aap|aapka|kaise|kaisa|kaun|kahan|kab|karo|karna|kar|raha|rahi|rahe|batao|bata|chahiye|accha|acha|theek|thik|haan|abhi|yaar|bhai|kitna|kitne|aur|mein|hoon|gaya|dikhao|chalao|kholo|bolo|suno|aaj|kal|mausam)\b/gi;
 
+/** Accents and Spanish-specific words. English words shared with Spanish ("a", "no", "con") are left out. */
+const SPANISH_ACCENT = /[ñáéíóúü¿¡]/i;
+const SPANISH_WORDS =
+  /\b(?:hola|gracias|buenos|buenas|por favor|qué|cómo|cuál|cuándo|dónde|cuánto|quién|porque|también|mañana|hoy|ahora|siempre|nunca|tengo|quiero|puedes|podrías|dime|cuéntame|recuerda|recuérdame|acuérdate|olvida|borra|guarda|memoriza|recuerdos?|abre|cierra|pon|ponme|quita|enciende|apaga|activa|reproduce|busca|llama|envía|crea|necesito|ayúdame|señor|señora|música|batería|hora|clima|noticias|correo|trabajo|comida|rutina|alarma|temporizador|linterna|volumen|teléfono|móvil|celular|ajustes|cámara|visión|orbe|humanoide)\b/i;
+
+/** Is this sentence Spanish? An accent or a Spanish-only word is enough. */
+export function isSpanish(text: string): boolean {
+  return SPANISH_ACCENT.test(text) || SPANISH_WORDS.test(text);
+}
+
 /** Is this sentence Hindi? One Hindi name in an English sentence doesn't make it Hindi. */
 export function isHindi(text: string): boolean {
   const words = text.match(/[\p{L}\p{M}]+/gu) ?? [];
@@ -11,8 +21,10 @@ export function isHindi(text: string): boolean {
 
 /** Added to the rules for one answer: the language of what was just said, so earlier talk in another one doesn't decide. */
 export function replyIn(said: string, lang: string): string {
+  if (/^es/i.test(lang)) return ''; // Spanish is fixed in the system prompt for es-ES / es-MX
   if (!/^en/.test(lang)) return ''; // Hindi and Portuguese are chosen in Settings
   const words = said.match(/[\p{L}\p{M}]+/gu) ?? [];
+  if (isSpanish(said)) return ' El usuario acaba de hablar en español: responde en español natural y hablado.';
   if (!words.length) return '';
   const hinglish = said.match(HINGLISH)?.length ?? 0;
   if (isHindi(said) || (hinglish >= 2 && hinglish >= words.length / 4) || (hinglish === 1 && words.length <= 3))

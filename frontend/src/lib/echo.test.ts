@@ -63,3 +63,18 @@ describe('tooShortToJudge', () => {
     for (const s of ['I said yes.', 'close the calculator', 'send it to Ravi']) expect(tooShortToJudge(s)).toBe(false);
   });
 });
+
+describe('Spanish barge-in', () => {
+  const NOW = 'He abierto la aplicación y estoy preparando el informe ahora mismo.';
+  it('stops for Spanish stop words while thinking and speaking', () => {
+    for (const phase of ['thinking', 'speaking']) {
+      for (const s of ['para', 'Para por favor.', 'espera', 'ultron detente', 'cállate', 'basta', 'silencio']) {
+        expect(shouldBargeIn(phase, s, NOW, true)).toBe(true);
+      }
+    }
+  });
+  it('stops for Spanish speech over its own voice', () => {
+    expect(shouldBargeIn('speaking', 'mejor abre el navegador por favor', NOW, true)).toBe(true);
+    expect(shouldBargeIn('speaking', 'aplicación informe ahora mismo', NOW, true)).toBe(false);
+  });
+});
