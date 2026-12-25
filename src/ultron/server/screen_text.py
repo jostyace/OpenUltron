@@ -18,7 +18,8 @@ _KIND = re.compile(
 )
 # The words for it in the languages Ultron speaks; OCR may drop the cedilla.
 _SECRET = re.compile(
-    r"\b(password|passcode|pass code|pin|cvv|cvc|parola\w*|[sş]ifre\w*|senha|contrase[ñn]a|clave)\b|पासवर्ड",
+    r"\b(password|passcode|pass code|pin|cvv|cvc|parola\w*|[sş]ifre\w*|senha|"
+    r"contrase[ñn]a|clave)\b|पासवर्ड",
     re.I,
 )
 

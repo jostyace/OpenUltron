@@ -28,10 +28,11 @@ def test_the_confirmation_pattern_is_exactly_what_the_packs_say():
         ultron_brain._NO.pattern
         == rf"^\s*(no|nope|nah|cancel|stop|don'?t|{es['no']}|{hi['no']})\b"
     )
-    assert (
-        ultron_brain._YES_AND.pattern
-        == rf"^\s*(yes|yeah|yep|ok(ay)?|sure|go ahead|{es['yes_and']}|{hi['yes_and']})\b[\s,.!]*(.*)$"
+    expected_yes_and = (
+        rf"^\s*(yes|yeah|yep|ok(ay)?|sure|go ahead|{es['yes_and']}|{hi['yes_and']})"
+        r"\b[\s,.!]*(.*)$"
     )
+    assert ultron_brain._YES_AND.pattern == expected_yes_and
 
 
 @pytest.mark.parametrize(

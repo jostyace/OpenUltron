@@ -101,7 +101,11 @@ def synth(text: str, voice: str | None = None) -> tuple[np.ndarray, int]:
         buf = b""
         async for chunk in edge_tts.Communicate(
             text,
-            HINDI_VOICE if is_hindi(text) else SPANISH_VOICE if is_spanish(text) else voice or VOICE,
+            HINDI_VOICE
+            if is_hindi(text)
+            else SPANISH_VOICE
+            if is_spanish(text)
+            else voice or VOICE,
             rate=RATE,
             pitch=PITCH,
         ).stream():
