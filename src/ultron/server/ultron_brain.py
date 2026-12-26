@@ -685,6 +685,27 @@ def _guard_prompt() -> str:
     )
 
 
+_SPANISH_PROMPT = re.compile(
+    r"responde (?:ahora y )?siempre en español|español natural y hablado", re.I
+)
+
+
+def _reply_lang_note(messages: list[dict[str, Any]]) -> str:
+    """The phone's Spanish system prompt arrives after the English guard; repeat the
+    language there too so a linked PC does not answer in English."""
+    if any(
+        isinstance(m.get("content"), str) and _SPANISH_PROMPT.search(m["content"])
+        for m in messages
+        if m.get("role") == "system"
+    ):
+        return (
+            " Responde siempre en español natural y hablado; piensa en español y no "
+            "respondas en inglés salvo nombres propios, marcas o términos técnicos sin "
+            "traducción."
+        )
+    return ""
+
+
 # -- model -----------------------------------------------------------------------
 
 
@@ -2142,7 +2163,9 @@ def reply_events(conv: str, messages: list[dict[str, Any]]):
     )
     guard = {
         "role": "system",
-        "content": f"{_guard_prompt()}{memory}{_self_awareness()}{_recent_steps()} Current local time: {datetime.now():%A %d %B %Y, %I:%M %p}."
+        "content": f"{_guard_prompt()}{memory}{_self_awareness()}{_recent_steps()}"
+        f"{_reply_lang_note(messages)} "
+        f"Current local time: {datetime.now():%A %d %B %Y, %I:%M %p}."
         + (_ADHD_STYLE if _adhd_on() else ""),
     }
     said_before = [

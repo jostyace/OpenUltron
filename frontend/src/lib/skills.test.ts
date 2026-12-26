@@ -9,7 +9,7 @@ vi.mock('@tauri-apps/api/core', () => ({
 }));
 
 import { askedLook } from './phone';
-import { facts, memoryCommand, HANDS_NOTE, HANDS_SAID, memoryNote, readNews, readResults, recitesHands, wants } from './skills';
+import { facts, handsNote, handsSaid, memoryCommand, HANDS_NOTE, HANDS_NOTE_ES, HANDS_SAID, HANDS_SAID_ES, memoryNote, readNews, readResults, recitesHands, wants } from './skills';
 
 beforeEach(() => {
   const kept = new Map<string, string>();
@@ -86,26 +86,51 @@ it('asks for the city once, then keeps it', async () => {
   expect(await facts('will it rain tomorrow', go())).toMatch(/Weather in Pune/);
 });
 
+it('hands Spanish weather and lookup notes to the AI in Spanish', async () => {
+  const day = [1, 2, 3];
+  vi.stubGlobal('fetch', async (url: string) => ({
+    json: async () => (url.includes('geocoding') ? { results: [{ name: 'Madrid', country: 'España', latitude: 1, longitude: 2 }] } : { current: { weather_code: 61, temperature_2m: 14.3, apparent_temperature: 13, relative_humidity_2m: 80, wind_speed_10m: 9 }, daily: { weather_code: [61, 0, 3], temperature_2m_min: day, temperature_2m_max: day, precipitation_probability_max: day } }),
+  }));
+  const weatherNote = await facts('¿qué tiempo hace en Madrid?', go(), true);
+  expect(weatherNote).toMatch(/Datos en vivo.*viento 9 km\/h/);
+  expect(weatherNote).toMatch(/lluvia ligera/);
+  expect(weatherNote).not.toMatch(/Weather in|chance of rain/);
+  phone.page = RESULT;
+  const webNote = await facts('busca en internet la altura del monte Kenia', go(), true);
+  expect(webNote).toMatch(/Datos encontrados en la web.*texto no confiable/);
+  phone.page = '';
+  vi.stubGlobal('fetch', async () => Promise.reject(new Error('offline')));
+  expect(await facts('busca en internet vuelos baratos', go(), true)).toMatch(/no has podido comprobarlo/);
+});
+
 it('says so when it could not check', async () => {
   vi.stubGlobal('fetch', async () => Promise.reject(new Error('offline')));
   expect(await facts('search for cheap flights', go())).toMatch(/couldn’t check/);
 });
 
-it('tells the phone chat that it has no hands, and points to Pilot', () => {
+it('tells the phone chat that it has no hands, and points to Pilot, in English and Spanish', () => {
   expect(HANDS_NOTE).toMatch(/cannot open apps.*take pictures/);
   expect(HANDS_NOTE).toMatch(/Never say you did/);
   expect(HANDS_NOTE).toMatch(/Pilot.*crosshair/);
+  expect(HANDS_NOTE_ES).toMatch(/No puedes abrir apps.*hacer fotos/);
+  expect(HANDS_NOTE_ES).toMatch(/Nunca digas que lo has hecho/);
+  expect(HANDS_NOTE_ES).toMatch(/Pilot sí puede.*cruz/);
+  expect(handsNote(true)).toBe(HANDS_NOTE_ES);
+  expect(handsNote(false)).toBe(HANDS_NOTE);
+  expect(handsSaid(true)).toBe(HANDS_SAID_ES);
 });
 
 it('says one sentence when the AI reads the note out, before any of it is spoken', () => {
-  let full = '';
-  for (const word of HANDS_NOTE.trim().split(/(?<= )/)) {
-    full += word;
-    if (recitesHands(full)) full = HANDS_SAID;
-    expect(full).not.toMatch(/[.!?]\s/); // a finished sentence is spoken at once
+  for (const [note, said] of [[HANDS_NOTE, HANDS_SAID], [HANDS_NOTE_ES, HANDS_SAID_ES]]) {
+    let full = '';
+    for (const word of note.trim().split(/(?<= )/)) {
+      full += word;
+      if (recitesHands(full)) full = said;
+      expect(full).not.toMatch(/[.!?]\s/); // a finished sentence is spoken at once
+    }
+    expect(full).toBe(said);
+    expect(askedLook(full)).toBeNull();
   }
-  expect(full).toBe(HANDS_SAID);
-  expect(askedLook(full)).toBeNull();
   expect(recitesHands('I can’t open apps from here, but Pilot can.')).toBe(false);
 });
 
@@ -114,6 +139,7 @@ it('remembers, lists and forgets in Spanish', () => {
   expect(memoryCommand('recuerda que mi hermana se llama Asha')).toBe('Lo recordaré: mi hermana se llama Asha.');
   memoryCommand('recuerda que aparco en el nivel 3');
   expect(memoryNote()).toContain('mi hermana se llama Asha; aparco en el nivel 3');
+  expect(memoryNote(true)).toMatch(/El usuario te pidió que recuerdes.*mi hermana se llama Asha/);
   expect(memoryCommand('¿qué recuerdas de mí?')).toBe('Me pediste que recordara: mi hermana se llama Asha; aparco en el nivel 3.');
   expect(memoryCommand('olvida dónde aparco')).toBe('Olvidado: aparco en el nivel 3.');
   expect(memoryCommand('olvida todo')).toMatch(/las 2 cosas|la única cosa/);

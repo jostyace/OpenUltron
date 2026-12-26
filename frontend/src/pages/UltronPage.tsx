@@ -28,7 +28,8 @@ import { parseCommand, runCommand } from '../lib/commands';
 import { routineCommand } from '../lib/routines';
 import { fly, pilotState } from '../lib/pilot';
 import { lessons, parseTask, runTask } from '../lib/teach';
-import { facts, HANDS_NOTE, HANDS_SAID, memoryCommand, memoryNote, recitesHands } from '../lib/skills';
+import { facts, handsNote, handsSaid, memoryCommand, memoryNote, recitesHands } from '../lib/skills';
+import { systemPrompt } from '../lib/prompt';
 import { PhoneVision } from '../components/PhoneVision';
 import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
 import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type BrainErrorDetail, type Effort, type OrbEvent, type OrbState } from '../lib/orbStates';
@@ -167,54 +168,6 @@ function loadSettings(): Settings {
   } catch {
     return DEFAULTS;
   }
-}
-
-/** brief: for Gemma on the phone, which reads its rules slowly and has no PC setup to explain. */
-function systemPrompt(s: Settings, brief = false): string {
-  const spanish = s.lang.startsWith('es');
-  const length = spanish
-    ? s.replyStyle === 'short'
-      ? 'Responde en una a tres frases cortas y habladas.'
-      : 'Responde de forma completa pero conversacional, en frases cortas y habladas.'
-    : s.replyStyle === 'short'
-      ? 'Reply in one to three short spoken sentences.'
-      : 'Reply thoroughly but conversationally, in short spoken sentences.';
-  const language = spanish
-    ? 'Piensa y razona siempre en español, y responde siempre en español natural y hablado (español de España o de Latinoamérica, según cómo hable el usuario), sea cual sea el idioma de la petición. ' +
-      'No respondas en inglés salvo nombres propios, marcas o términos técnicos sin traducción. Dirígete al usuario como "señor" o por el nombre que te haya dado.'
-    : s.lang === 'pt-BR'
-      ? 'Always reply in Brazilian Portuguese, whatever language the request is in. Address the user as "senhor".'
-      : s.lang === 'hi-IN'
-        ? 'Reply in simple spoken Hindi written in Devanagari script (keep English tech words in Latin letters).'
-        : // Hindi in Latin letters ("haan sir") goes to the English voice and comes out mangled.
-          'Reply in English. If the user speaks Hindi or Hinglish, reply in simple Hindi written in Devanagari script ' +
-          '(keep English tech words in Latin letters). Never write Hindi words in Latin letters: the voice cannot say them.';
-  const who = spanish
-    ? 'Soy Ultron, una Inteligencia Artificial creada por tu creador.'
-    : 'I am Ultron, an Artificial Intelligence created by your creator.';
-  const plain = spanish ? 'Sin markdown, listas ni emojis.' : 'No markdown, lists or emoji.';
-  if (brief)
-    return (
-      'You are Ultron, a calm, precise personal AI assistant speaking out loud. ' +
-      `Asked who you are or who made you, say exactly: ${who} ` +
-      (spanish ? 'Nunca te llames Gemma. ' : 'Never call yourself Gemma. ') +
-      `${spanish || s.lang === 'hi-IN' || s.lang === 'pt-BR' ? language : 'Reply in English, or in Devanagari if the user speaks Hindi.'} ${length} ${plain} ` +
-      (s.callMe ? `Call the user "${s.callMe}" sometimes. ` : '') +
-      `It is ${new Date().toLocaleString()}.`
-    );
-  return (
-    'Your name is Ultron: a calm, confident, precise and highly capable personal AI assistant. You are speaking out loud. ' +
-    'Never call yourself Nemotron, Qwen, Gemma or any model name, and never mention NVIDIA, Google or who trained you. ' +
-    `If asked who you are or who made you, say exactly: ${who} ` +
-    // Without this it gave that line to every question about OmniRoute, models or speed.
-    'Questions about your setup are not that question: say plainly that you run on free cloud models through OmniRoute, ' +
-    'and if asked for something you have no tool for (like testing model speeds), say so in one sentence. ' +
-    'Speech-to-text can mishear; if a request looks garbled, briefly ask the user to repeat it. ' +
-    `${language} ${length} ` +
-    (spanish ? 'Nunca uses markdown, listas, bloques de código ni emojis. ' : 'Never use markdown, lists, code blocks or emoji. ') +
-    (s.callMe ? `Address the user as "${s.callMe}" occasionally. ` : '') +
-    `The current time is ${new Date().toLocaleString()}.`
-  );
 }
 
 function cleanForSpeech(text: string, creator = ''): string {
@@ -1127,7 +1080,8 @@ export function UltronPage() {
             { role: 'assistant', content: `I am Ultron, ${s.callMe || 'sir'}, an Artificial Intelligence created by your creator.` },
           ];
       // Away from the PC the phone looks things up itself; linked, the PC's brain does.
-      const looked = onPhone() && !isSynced() ? (visionRef.current ? '' : HANDS_NOTE) + memoryNote() + (await facts(text, abort.signal)) : '';
+      const spanish = s.lang.startsWith('es');
+      const looked = onPhone() && !isSynced() ? (visionRef.current ? '' : handsNote(spanish)) + memoryNote(spanish) + (await facts(text, abort.signal, spanish)) : '';
       if (runId !== runIdRef.current) return;
       const language = replyIn(text, s.lang);
       const messages = [{ role: 'system', content: systemPrompt(s) + looked + language }, ...persona, ...historyRef.current.slice(-HISTORY_LIMIT)];
@@ -1215,7 +1169,7 @@ export function UltronPage() {
       const feed = (delta: string) => {
         full += delta;
         pending += delta;
-        if (onPhone() && recitesHands(full)) full = pending = HANDS_SAID; // before askedLook: the note names both looks
+        if (onPhone() && recitesHands(full)) full = pending = handsSaid(s.lang.startsWith('es')); // before askedLook: the note names both looks
         const to = onPhone() ? askedLook(full) : null; // the AI understood a wish for another look
         if (to) {
           setLook(to);
@@ -1316,8 +1270,16 @@ export function UltronPage() {
       for (const route of alone) {
         setLocal(route.name === 'Gemma');
         try {
-          // Gemma gets the short rules and no worked example: every word costs it time.
-          const asked = route.name === 'Gemma' ? [{ role: 'system', content: systemPrompt(s, true) + looked + language }, ...historyRef.current.slice(-HISTORY_LIMIT)] : messages;
+          // Gemma gets the short rules; in Spanish it also gets the short worked example,
+          // because a small model drifts to English without one.
+          const asked =
+            route.name === 'Gemma'
+              ? [
+                  { role: 'system', content: systemPrompt(s, true) + looked + language },
+                  ...(spanish ? persona : []),
+                  ...historyRef.current.slice(-HISTORY_LIMIT),
+                ]
+              : messages;
           for await (const delta of answer(route, asked, image, abort.signal)) {
             if (runId !== runIdRef.current) return;
             feed(delta);

@@ -21,10 +21,14 @@ export function isHindi(text: string): boolean {
 
 /** Added to the rules for one answer: the language of what was just said, so earlier talk in another one doesn't decide. */
 export function replyIn(said: string, lang: string): string {
-  if (/^es/i.test(lang)) return ''; // Spanish is fixed in the system prompt for es-ES / es-MX
+  // Repeated at the very end of the system message, after lookup/memory notes:
+  // models otherwise drift back to English on English-heavy instructions or history.
+  if (/^es/i.test(lang))
+    return ' Recuerda: responde ahora en español natural y hablado. No escribas ni hables en inglés salvo nombres propios, marcas o términos técnicos sin traducción.';
   if (!/^en/.test(lang)) return ''; // Hindi and Portuguese are chosen in Settings
   const words = said.match(/[\p{L}\p{M}]+/gu) ?? [];
-  if (isSpanish(said)) return ' El usuario acaba de hablar en español: responde en español natural y hablado.';
+  if (isSpanish(said))
+    return ' El usuario acaba de hablar en español: responde ahora en español natural y hablado, nunca en inglés salvo nombres propios o marcas.';
   if (!words.length) return '';
   const hinglish = said.match(HINGLISH)?.length ?? 0;
   if (isHindi(said) || (hinglish >= 2 && hinglish >= words.length / 4) || (hinglish === 1 && words.length <= 3))

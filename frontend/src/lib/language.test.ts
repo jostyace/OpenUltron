@@ -21,12 +21,19 @@ describe('replyIn', () => {
   it('leaves a language chosen in Settings alone', () => {
     expect(replyIn('What is the weather?', 'hi-IN')).toBe('');
     expect(replyIn('What is the weather?', 'pt-BR')).toBe('');
-    expect(replyIn('Hola, ¿qué hora es?', 'es-ES')).toBe('');
-    expect(replyIn('Hola, ¿qué hora es?', 'es-MX')).toBe('');
+  });
+  it('ends Spanish settings with a final Spanish lock', () => {
+    for (const lang of ['es-ES', 'es-MX']) {
+      const note = replyIn('What is the weather?', lang);
+      expect(note).toMatch(/responde ahora en español natural/);
+      expect(note).toMatch(/No escribas ni hables en inglés/);
+    }
+    expect(replyIn('Hola, ¿qué hora es?', 'es-ES')).toMatch(/español natural/);
   });
   it('answers in Spanish when an English UI hears Spanish', () => {
     expect(replyIn('Hola, ¿qué hora es?', 'en-IN')).toMatch(/en español natural/);
     expect(replyIn('Abre la cámara', 'en-US')).toMatch(/en español natural/);
+    expect(replyIn('Abre la cámara', 'en-US')).toMatch(/nunca en inglés/);
   });
   it('says nothing about numbers alone', () => expect(replyIn('12', 'en-IN')).toBe(''));
 });
